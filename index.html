@@ -1,0 +1,112 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Task Manager with Smart Chatbot</title>
+<style>
+body { font-family: Arial, sans-serif; margin: 20px; background: #f5fff5; color: #2d572c; }
+h1 { color: #1a3d1a; }
+h2 { border-bottom: 2px solid #2d572c; padding-bottom: 5px; }
+button { background: #4CAF50; color: white; border: none; padding: 5px 10px; margin-left: 5px; border-radius: 5px; cursor: pointer; }
+button:hover { background: #45a049; }
+input { padding: 5px; border: 1px solid #2d572c; border-radius: 4px; }
+#tasks, #chatbot { margin-bottom: 30px; }
+.completed { text-decoration: line-through; color: gray; }
+#chat-window { border: 1px solid #2d572c; padding: 10px; height: 200px; overflow-y: scroll; margin-bottom: 10px; background: #e8f5e9; }
+.user { color: #1b5e20; font-weight: bold; }
+.bot { color: #2e7d32; }
+</style>
+</head>
+<body>
+<h1>AI Task Manager</h1>
+
+<div id="tasks">
+<h2>Tasks</h2>
+<input type="text" id="task-input" placeholder="New task description" />
+<button id="add-task">Add Task</button>
+<ul id="task-list"></ul>
+</div>
+
+<div id="chatbot">
+<h2>Chatbot</h2>
+<div id="chat-window"></div>
+<input type="text" id="chat-input" placeholder="Ask naturally e.g., 'Add gym tomorrow'" />
+<button id="chat-send">Send</button>
+</div>
+
+<script>
+const taskList = document.getElementById("task-list");
+const taskInput = document.getElementById("task-input");
+const addTaskBtn = document.getElementById("add-task");
+
+async function fetchTasks() {
+    const res = await fetch("/tasks");
+    const tasks = await res.json();
+    taskList.innerHTML = "";
+    tasks.forEach(t => {
+        const li = document.createElement("li");
+        li.textContent = t.description + (t.date ? ` (Due: ${t.date})` : "");
+        li.className = t.completed ? "completed" : "";
+        li.addEventListener("click", async () => {
+            await fetch(`/tasks/${t.id}/complete`, { method: "PATCH" });
+            fetchTasks();
+        });
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            await fetch(`/tasks/${t.id}`, { method: "DELETE" });
+            fetchTasks();
+        });
+        li.appendChild(delBtn);
+        taskList.appendChild(li);
+    });
+}
+
+addTaskBtn.addEventListener("click", async () => {
+    const desc = taskInput.value.trim();
+    if (!desc) return;
+    await fetch("/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: desc })
+    });
+    taskInput.value = "";
+    fetchTasks();
+});
+
+fetchTasks();
+
+const chatWindow = document.getElementById("chat-window");
+const chatInput = document.getElementById("chat-input");
+const chatSend = document.getElementById("chat-send");
+
+function appendMessage(sender, text) {
+    const div = document.createElement("div");
+    div.className = sender;
+    div.textContent = sender.toUpperCase() + ": " + text;
+    chatWindow.appendChild(div);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+
+chatSend.addEventListener("click", async () => {
+    const msg = chatInput.value.trim();
+    if (!msg) return;
+    appendMessage("user", msg);
+    chatInput.value = "";
+
+    const res = await fetch("/chatbot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg })
+    });
+    const data = await res.json();
+    appendMessage("bot", JSON.stringify(data));
+    fetchTasks();
+});
+</script>
+
+</body>
+</html>
